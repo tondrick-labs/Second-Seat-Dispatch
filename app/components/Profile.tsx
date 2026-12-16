@@ -23,9 +23,9 @@ export default function Profile({ b, climbFpm }: { b: any; climbFpm: number }) {
   const terrPath = terr.length ? `M${X(0)},${Y(0)} ` + terr.map((p, i) => `L${X((i / (terr.length - 1)) * D)},${Y(p.elevFt)}`).join(" ") + ` L${X(D)},${Y(0)} Z` : "";
   const fzPath = fz.length >= 2 ? fz.map((v, i) => `${i ? "L" : "M"}${X((i / (fz.length - 1)) * D)},${Y(Math.min(v, top))}`).join(" ") : "";
   const route: any[] = b.route ?? [];
-  const bands = [...b.hazards.sigmets.map((h: any) => ({ ...h, kind: "SIGMET", color: "#d64545" })), ...b.hazards.gairmets.map((h: any) => ({ ...h, kind: h.product, color: h.product === "TANGO" ? "#e08a00" : h.product === "ZULU" ? "#06b6d4" : "#2b6cdf" }))]
+  const bands = [...(b.hazards.tfrs ?? []).map((h: any) => ({ ...h, kind: "TFR", hazard: h.type, color: "#b91c1c", base: h.base ?? 0, top: h.top ?? top })), ...b.hazards.sigmets.map((h: any) => ({ ...h, kind: "SIGMET", color: "#d64545" })), ...b.hazards.gairmets.map((h: any) => ({ ...h, kind: h.product, color: h.product === "TANGO" ? "#e08a00" : h.product === "ZULU" ? "#06b6d4" : "#2b6cdf" }))]
     .map((h: any) => {
-      const idx = route.map((p, i) => (h.coords?.length && routeCrosses([p], h.coords) ? i : -1)).filter((i) => i >= 0);
+      const idx = route.map((p, i) => (h.coords?.length && routeCrosses([p], h.coords, h.kind === "TFR" ? 3 : 25) ? i : -1)).filter((i) => i >= 0);
       if (!idx.length) return null;
       const a = (idx[0] / Math.max(route.length - 1, 1)) * D, z = (idx[idx.length - 1] / Math.max(route.length - 1, 1)) * D;
       const base = h.kind === "ZULU" && h.base == null ? Math.min(...fz, alt) : h.base ?? 0;

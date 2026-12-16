@@ -177,7 +177,7 @@ function FlightView({ flight, pilot, fleet, onChange }: { flight: Flight; pilot:
       {(tab === "release" || tab === "following") && briefing && <>
         <Glance b={briefing} r={tab === "release" ? f.release : undefined} f={f} pilot={pilot} ac={ac} />
         <div className="picture">
-          <div><RouteMap b={briefing} /><div className="legend">{Object.entries(CAT_COLOR).map(([k, c]) => <span key={k} style={{ ["--c" as any]: c }}>{k}</span>)}<span style={{ ["--c" as any]: "#d64545" }}>SIGMET area</span><span style={{ ["--c" as any]: "#e08a00" }}>Turbulence G-AIRMET</span><span style={{ ["--c" as any]: "#06b6d4" }}>Icing G-AIRMET</span><span style={{ ["--c" as any]: "#2b6cdf" }}>IFR / mtn obscuration</span></div></div>
+          <div><RouteMap b={briefing} /><div className="legend">{Object.entries(CAT_COLOR).map(([k, c]) => <span key={k} style={{ ["--c" as any]: c }}>{k}</span>)}<span style={{ ["--c" as any]: "#b91c1c" }}>TFR</span><span style={{ ["--c" as any]: "#d64545" }}>SIGMET area</span><span style={{ ["--c" as any]: "#e08a00" }}>Turbulence G-AIRMET</span><span style={{ ["--c" as any]: "#06b6d4" }}>Icing G-AIRMET</span><span style={{ ["--c" as any]: "#2b6cdf" }}>IFR / mtn obscuration</span></div></div>
           <Profile b={briefing} climbFpm={ac?.climbFpm ?? 500} />
         </div>
         <p className="mute">Weather as of {z(briefing.generatedAt)} ({local(briefing.generatedAt)}).</p>
@@ -258,6 +258,7 @@ function WeatherView({ b }: { b: any }) {
         </div>
       ))}
       <div className="panel">
+        <h3>TFRs on the route</h3>{(b.hazards.tfrs ?? []).length ? b.hazards.tfrs.map((t: any) => <div key={t.id}><b>{t.id} · {t.type}</b> {t.title} {t.top != null ? `· ${t.base ?? 0} ${t.baseRef ?? ""} to ${t.top} ft ${t.topRef ?? ""}` : ""} <a href={t.link} target="_blank" rel="noreferrer">FAA page</a>{t.text && <pre>{t.text}</pre>}</div>) : <p className="mute">No FAA TFRs within 5 NM of the route. Always confirm in your official briefing.</p>}
         <h3>SIGMETs on the route</h3>{b.hazards.sigmets.length ? b.hazards.sigmets.map((s: any, i: number) => <pre key={i}>{s.raw}</pre>) : <p className="mute">None crossing the route.</p>}
         <h3>G-AIRMETs on the route</h3>{b.hazards.gairmets.length ? <ul>{b.hazards.gairmets.map((g: any, i: number) => <li key={i}><b>{g.product} {g.hazard}</b> {g.dueTo ?? ""} {g.base != null || g.top != null ? `(${g.base ?? "SFC"} to ${g.top ?? "?"})` : ""} · valid {z(g.validTime)}</li>)}</ul> : <p className="mute">None crossing the route.</p>}
         <h3>Center Weather Advisories</h3>{b.hazards.cwas.length ? b.hazards.cwas.map((c: any, i: number) => <pre key={i}>{c.raw}</pre>) : <p className="mute">None on the route.</p>}

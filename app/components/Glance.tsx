@@ -27,13 +27,15 @@ export function tilesFor(b: any, f: Flight, pilot: Pilot, ac?: Aircraft): Tile[]
   const h = b.hazards;
   const names = [...h.sigmets.map((s: any) => `${s.hazard} SIGMET`), ...h.gairmets.map((g: any) => `${g.hazard} G-AIRMET`), ...h.cwas.map(() => "CWA")];
   t.push({ label: "Hazards on route", value: names.length ? `${names.length} active` : "None", sub: names.length ? [...new Set(names)].join(", ") : "No SIGMETs, G-AIRMETs or CWAs within 25 NM.", level: h.sigmets.length ? "red" : names.length ? "amber" : "green" });
+  const tf = h.tfrs ?? [];
+  t.push({ label: "TFRs on route", value: tf.length ? `${tf.length} TFR${tf.length > 1 ? "s" : ""}` : "None", sub: tf.length ? tf.map((x: any) => `${x.id} ${x.type}${x.top != null ? `, ${x.base ? `${x.base} ft ${x.baseRef ?? ""}` : "surface"} to ${x.top} ft ${x.topRef ?? ""}`.trimEnd() : ""}`).join("; ") : "No FAA TFRs within 5 NM of the route.", level: tf.length ? "red" : "green" });
   const altn = b.alternateRule;
   t.push({ label: "Alternate", value: altn.required ? "Required" : "Not required", sub: altn.required ? (b.alternateLegs.length ? `Fuel planned to ${b.alternateLegs[0].icao}.` : "None listed. Add one.") : "Destination meets the 1-2-3 rule.", level: altn.required && !b.alternateLegs.length ? "red" : altn.required ? "amber" : "green" });
   const wb = b.weightBalance;
   t.push({ label: "Weight", value: `${wb.takeoff} lb`, sub: wb.overBy > 0 ? `OVER max gross by ${wb.overBy} lb.` : `${wb.maxGross - wb.takeoff} lb under max gross.`, level: wb.overBy > 0 ? "red" : "green" });
   const pilotIssues = [...(b.currency ?? []), ...(b.duty?.hoursLeft != null && b.duty.hoursLeft < 0 ? [b.duty.text] : [])];
   t.push({ label: "Pilot", value: pilotIssues.length ? "Check" : b.duty?.hoursLeft != null ? `${b.duty.hoursLeft} hr duty left` : "Current", sub: pilotIssues.length ? pilotIssues.join(" ") : b.duty?.text ?? "", level: pilotIssues.length ? "red" : b.duty?.hoursLeft != null && b.duty.hoursLeft < 2 ? "amber" : "green" });
-  const unchecked = [...(b.sources?.failed ?? []).map((s: string) => s.split(" (")[0]), ...(f.briefingText ? [] : ["NOTAMs and TFRs"])];
+  const unchecked = [...(b.sources?.failed ?? []).map((s: string) => s.split(" (")[0]), ...(f.briefingText ? [] : ["NOTAMs (paste your briefing)"])];
   if (unchecked.length) t.push({ label: "Not checked", value: `${unchecked.length} item${unchecked.length > 1 ? "s" : ""}`, sub: unchecked.join(", "), level: "amber" });
   return t;
 }

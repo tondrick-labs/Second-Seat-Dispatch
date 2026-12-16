@@ -1,6 +1,6 @@
 // Offline end-to-end check of buildBriefing with real aviationweather.gov responses captured 16 Dec 2026 ~18Z.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { buildBriefing, clearCache } from "../lib/weather";
+import { buildBriefing, clearCache, parseTfrXml } from "../lib/weather";
 import { defaultPilot, sampleAircraft } from "../lib/store";
 import type { Flight } from "../lib/types";
 import fx from "./fixtures/awc-2026-12-16.json";
@@ -20,8 +20,18 @@ function mockFetch(url: string) {
   if (p === "gairmet") return body([]);
   if (p === "cwa") return new Response(null, { status: 204 });
   if (p === "pirep") return body(fx.pirep, true);
+  if (u.host === "tfr.faa.gov" && u.pathname.includes("geoserver")) return body(TFR_WFS);
+  if (u.host === "tfr.faa.gov" && u.pathname.includes("detail_6_5945")) return body(TFR_XML, true);
   return new Response("not found", { status: 404 });
 }
+
+const square = (lat: number, lon: number, d: number) => [[[lon - d, lat - d], [lon + d, lat - d], [lon + d, lat + d], [lon - d, lat + d], [lon - d, lat - d]]];
+const TFR_WFS = { type: "FeatureCollection", features: [
+  { type: "Feature", id: "V_TFR_LOC.1", geometry: { type: "Polygon", coordinates: square(39.3, -104.72, 0.05) }, properties: { NOTAM_KEY: "6/5945-1-FDC-F", TITLE: "CASTLE ROCK, CO, Wednesday, December 16, 2026 Local", LEGAL: "SECURITY", STATE: "CO" } },
+  { type: "Feature", id: "V_TFR_LOC.2", geometry: { type: "Polygon", coordinates: square(28.4, -80.6, 0.2) }, properties: { NOTAM_KEY: "6/1111-1-FDC-F", TITLE: "CAPE CANAVERAL, FL", LEGAL: "SPACE OPERATIONS", STATE: "FL" } },
+] };
+const TFR_XML = `<XNOTAM-Update><Group><Add><Not><dateEffective>2026-12-16T18:00:00</dateEffective><dateExpire>2026-12-16T23:00:00</dateExpire><codeTimeZone>UTC</codeTimeZone><txtDescrUSNS>CASTLE ROCK, CO. Temporary flight restrictions for VIP movement.</txtDescrUSNS>
+<TFRAreaGroup><aseTFRArea><codeDistVerUpper>ALT</codeDistVerUpper><valDistVerUpper>17999</valDistVerUpper><uomDistVerUpper>FT</uomDistVerUpper><codeDistVerLower>HEI</codeDistVerLower><valDistVerLower>0</valDistVerLower><uomDistVerLower>FT</uomDistVerLower></aseTFRArea></TFRAreaGroup></Not></Add></Group></XNOTAM-Update>`;
 
 afterEach(() => { vi.unstubAllGlobals(); clearCache(); });
 
@@ -58,6 +68,19 @@ describe("buildBriefing", () => {
     expect(byLabel["Departure KDEN"].level).toBe("red"); // gusts over the 25 kt personal limit
     expect(byLabel["Fuel"].level).not.toBe("red");
     expect(byLabel["Not checked"].sub).toMatch(/NOTAMs/);
+    // TFRs: only the one near the route, with its altitudes
+    expect(b.hazards.tfrs.map((t) => t.id)).toEqual(["6/5945"]);
+    expect(b.hazards.tfrs[0].top).toBe(17999);
+    expect(b.hazards.tfrs[0].baseRef).toBe("AGL");
+    expect(b.hazards.tfrs[0].text).toMatch(/VIP/);
+    expect(byLabel["TFRs on route"].level).toBe("red");
+  });
+
+  it("parses an FAA TFR detail XML", () => {
+    const d = parseTfrXml(TFR_XML);
+    expect(d.top).toEqual({ ft: 17999, ref: "MSL" });
+    expect(d.bottom).toEqual({ ft: 0, ref: "AGL" });
+    expect(d.expires).toBe("2026-12-16T23:00:00");
   });
 
   it("reports a failed source instead of inventing data", async () => {

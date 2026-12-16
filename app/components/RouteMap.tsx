@@ -21,6 +21,8 @@ export default function RouteMap({ b }: { b: any }) {
         L.polygon(h.coords.map((p: any) => [p.lat, p.lon]), { color: c, weight: 2, fillOpacity: 0.12, dashArray: kind === "gairmet" ? "6 4" : undefined })
           .bindTooltip(`${kind === "sigmet" ? h.id : kind === "cwa" ? "CWA " + h.id : `G-AIRMET ${h.product}`} · ${h.hazard}${h.base != null || h.top != null ? ` · ${h.base ?? 0}–${h.top ?? "?"} ft` : ""}`).addTo(map);
       });
+      (b.hazards.tfrs ?? []).forEach((t: any) => [t.coords, ...(t.extraRings ?? [])].forEach((ring: any[]) => ring?.length && L.polygon(ring.map((p: any) => [p.lat, p.lon]), { color: "#b91c1c", weight: 3, fillColor: "#b91c1c", fillOpacity: 0.3 })
+        .bindTooltip(`TFR ${t.id} · ${t.type}${t.top != null ? ` · ${t.base ?? 0}–${t.top} ft ${t.topRef ?? ""}` : ""}<br>${String(t.title).replace(/[<>&]/g, "")}`).addTo(map)));
       add(b.hazards.gairmets, "gairmet"); add(b.hazards.cwas, "cwa"); add(b.hazards.sigmets, "sigmet");
       const route = (b.route ?? []).map((p: any) => [p.lat, p.lon]);
       if (route.length) L.polyline(route, { color: "#0b1620", weight: 5, opacity: 0.9 }).addTo(map);

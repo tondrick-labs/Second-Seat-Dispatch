@@ -102,6 +102,42 @@ async function terrain(pts: C.LatLon[], log: SourceLog) {
   return elev.length === p.length ? p.map((x, i) => ({ ...x, elevFt: ft(elev[i]) })) : [];
 }
 
+/** Pull altitudes, times and NOTAM text out of an FAA TFR detail XML (regex: the schema is large and stable). */
+export function parseTfrXml(xml: string) {
+  const tag = (t: string) => xml.match(new RegExp(`<${t}>([\\s\\S]*?)</${t}>`))?.[1]?.trim() ?? null;
+  const ft = (code: string | null, val: string | null, uom: string | null) => {
+    if (val == null) return null; const n = Number(val); if (!Number.isFinite(n)) return null;
+    const feet = uom === "FL" || code === "STD" ? n * 100 : n;
+    return { ft: feet, ref: code === "HEI" ? "AGL" : code === "STD" ? "FL" : "MSL" };
+  };
+  return {
+    top: ft(tag("codeDistVerUpper"), tag("valDistVerUpper"), tag("uomDistVerUpper")),
+    bottom: ft(tag("codeDistVerLower"), tag("valDistVerLower"), tag("uomDistVerLower")),
+    effective: tag("dateEffective"), expires: tag("dateExpire"), timeZone: tag("codeTimeZone"),
+    text: (tag("txtDescrUSNS") ?? tag("txtDescrPurpose") ?? "").replace(/&apos;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").slice(0, 1500),
+  };
+}
+
+async function tfrsOnRoute(pts: C.LatLon[], log: SourceLog) {
+  const url = "https://tfr.faa.gov/geoserver/TFR/ows?service=WFS&version=1.1.0&request=GetFeature&typeName=TFR:V_TFR_LOC&maxFeatures=500&outputFormat=application/json&srsname=EPSG:4326";
+  const fc = await get(url, "json", log, "TFRs (FAA)");
+  const hits = ((fc?.features ?? []) as any[]).map((f) => {
+    const g = f.geometry; const rings: number[][][] = g?.type === "Polygon" ? [g.coordinates[0]] : g?.type === "MultiPolygon" ? g.coordinates.map((p: any) => p[0]) : [];
+    const polys = rings.map((r) => r.map(([lon, lat]) => ({ lat, lon })));
+    return { f, polys };
+  }).filter(({ polys }) => polys.some((p) => C.routeCrosses(pts, p, 5))).slice(0, 8);
+  return Promise.all(hits.map(async ({ f, polys }) => {
+    const p = f.properties ?? {};
+    const id = String(p.NOTAM_KEY ?? f.id ?? "").replace(/^V_TFR_LOC\./, "").split("-")[0];
+    const xml = id ? await get(`https://tfr.faa.gov/download/detail_${id.replace("/", "_")}.xml`, "text", log, `TFR ${id} details`) : "";
+    const d = xml ? parseTfrXml(xml) : null;
+    return { id, title: p.TITLE ?? "", type: p.LEGAL ?? "", coords: polys[0], extraRings: polys.slice(1),
+      base: d?.bottom?.ft ?? 0, top: d?.top?.ft ?? null, baseRef: d?.bottom?.ref ?? null, topRef: d?.top?.ref ?? null,
+      effective: d?.effective ?? null, expires: d?.expires ?? null, timeZone: d?.timeZone ?? null, text: d?.text ?? "",
+      link: id ? `https://tfr.faa.gov/tfr3/?page=detail_${id.replace("/", "_")}` : "https://tfr.faa.gov" };
+  }));
+}
+
 const coordsOf = (x: any): C.LatLon[] => (x.coords ?? []).map((c: any) => ({ lat: Number(c.lat), lon: Number(c.lon) }));
 
 function hazardsOnRoute<T>(list: any[] | null, pts: C.LatLon[], when: Date, label: (x: any) => T): T[] {
@@ -157,7 +193,7 @@ export async function buildBriefing(pilot: Pilot, ac: Aircraft, f: Flight) {
   const gair = hazardsOnRoute(gairmets, pts, etd, (g) => ({ product: g.product, hazard: g.hazard, dueTo: g.due_to, top: C.altFt(g.top), base: C.altFt(g.base), fzlbase: g.fzlbase, fzltop: g.fzltop, validTime: g.validTime, forecastHour: g.forecastHour, coords: coordsOf(g) }))
     .filter((g: any) => { const k = `${g.product}|${g.hazard}|${g.dueTo}`; if (gSeen.has(k)) return false; gSeen.add(k); return true; });
   const cwa = hazardsOnRoute(cwas, pts, etd, (c) => ({ id: `${c.cwsu ?? ""} ${c.seriesId ?? c.name ?? ""}`.trim(), hazard: c.hazard, raw: c.cwaText ?? c.rawCWA ?? c.text, base: C.altFt(c.base), top: C.altFt(c.top), coords: coordsOf(c) }));
-  const terrainProfile = await terrain(pts, log);
+  const [terrainProfile, tfrs] = await Promise.all([terrain(pts, log), tfrsOnRoute(pts, log)]);
   const cats: Record<string, { now: C.FltCat | null; atTime: C.FltCat | null }> = {};
   for (const [k, a] of Object.entries(wx)) cats[k] = { now: a.now ? C.flightCategory(a.now.ceiling, a.now.vis) : null, atTime: a.atTime ? C.flightCategory(a.atTime.ceiling, a.atTime.vis) : null };
 
@@ -183,7 +219,7 @@ export async function buildBriefing(pilot: Pilot, ac: Aircraft, f: Flight) {
     aircraft: { tail: ac.tail, type: ac.type, equipment: ac.equipment, fiki: ac.fiki, oxygen: ac.oxygen, squawks: ac.squawks },
     airports: wx, leg, alternateLegs: altLegs, alternateRule: altn, fuel, weightBalance: wb, duty,
     currency: C.currencyCheck(pilot, etd, f.rules), personalMinimums: pilotMins, crosswind: xwindFlags, equipment,
-    winds, hazards: { sigmets: sig, gairmets: gair, cwas: cwa }, categories: cats, route: C.thin(pts, 80), terrain: terrainProfile, pireps: { [dep]: pirepDep, [dest]: pirepDest },
+    winds, hazards: { sigmets: sig, gairmets: gair, cwas: cwa, tfrs }, categories: cats, route: C.thin(pts, 80), terrain: terrainProfile, pireps: { [dep]: pirepDep, [dest]: pirepDest },
     sources: { ok: [...new Set(log.ok)], failed: [...new Set(log.failed)] },
   };
 }
