@@ -6,7 +6,12 @@ export interface Pilot {
   certificate: string;
   flightReview: string; // YYYY-MM-DD
   medicalExpires: string;
-  ifrCurrentUntil: string;
+  ifrCurrentUntil: string;   // manual fallback when no log entries
+  birthDate?: string;
+  privileges?: "private" | "commercial" | "atp";
+  medical?: { kind: "" | "first" | "second" | "third" | "basicmed"; examDate: string; courseDate?: string };
+  endorsements?: { highPerformance?: boolean; complex?: boolean; tailwheel?: boolean; highAltitude?: boolean };
+  currencyLog?: CurrencyEntry[];
   mins: {
     dayVfrCeil: number; dayVfrVis: number;
     nightVfrCeil: number; nightVfrVis: number;
@@ -16,6 +21,13 @@ export interface Pilot {
   };
   dutyLimitHr: number;
   minRestHr: number;
+}
+
+export interface CurrencyEntry {
+  id: string; date: string;
+  dayLandings: number; nightLandings: number; fullStop: boolean;
+  approaches: number; holding: boolean; tracking: boolean; ipc: boolean;
+  note?: string;
 }
 
 export interface Aircraft {
@@ -39,6 +51,7 @@ export interface Aircraft {
   serviceCeiling: number;
   maxDemoXwind: number;
   squawks: string;      // one per line
+  highPerformance?: boolean; complex?: boolean; tailwheel?: boolean; pressurized?: boolean;
 }
 
 export interface Flight {

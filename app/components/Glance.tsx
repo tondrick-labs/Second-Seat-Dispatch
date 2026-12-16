@@ -34,7 +34,8 @@ export function tilesFor(b: any, f: Flight, pilot: Pilot, ac?: Aircraft): Tile[]
   const wb = b.weightBalance;
   t.push({ label: "Weight", value: `${wb.takeoff} lb`, sub: wb.overBy > 0 ? `OVER max gross by ${wb.overBy} lb.` : `${wb.maxGross - wb.takeoff} lb under max gross.`, level: wb.overBy > 0 ? "red" : "green" });
   const pilotIssues = [...(b.currency ?? []), ...(b.duty?.hoursLeft != null && b.duty.hoursLeft < 0 ? [b.duty.text] : [])];
-  t.push({ label: "Pilot", value: pilotIssues.length ? "Check" : b.duty?.hoursLeft != null ? `${b.duty.hoursLeft} hr duty left` : "Current", sub: pilotIssues.length ? pilotIssues.join(" ") : b.duty?.text ?? "", level: pilotIssues.length ? "red" : b.duty?.hoursLeft != null && b.duty.hoursLeft < 2 ? "amber" : "green" });
+  const watch: string[] = b.currencyWatch ?? [];
+  t.push({ label: "Pilot", value: pilotIssues.length ? "Not legal" : watch.length ? "Check dates" : b.duty?.hoursLeft != null ? `${b.duty.hoursLeft} hr duty left` : "Current", sub: pilotIssues.length ? pilotIssues.join(" ") : watch.length ? watch.join(" ") : b.duty?.text ?? "", level: pilotIssues.length ? "red" : watch.length || (b.duty?.hoursLeft != null && b.duty.hoursLeft < 2) ? "amber" : "green" });
   const unchecked = [...(b.sources?.failed ?? []).map((s: string) => s.split(" (")[0]), ...(f.briefingText ? [] : ["NOTAMs (paste your briefing)"])];
   if (unchecked.length) t.push({ label: "Not checked", value: `${unchecked.length} item${unchecked.length > 1 ? "s" : ""}`, sub: unchecked.join(", "), level: "amber" });
   return t;

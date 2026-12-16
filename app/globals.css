@@ -62,3 +62,13 @@ footer{max-width:1240px;margin:20px auto;padding:0 16px 30px;color:var(--mute);f
 .legend{display:flex;flex-wrap:wrap;gap:12px;font-size:13px;color:var(--mute);margin-top:6px}
 .legend span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;background:var(--c)}
 .apt-label{font-weight:700;font-size:12px}
+
+.small{font-size:13px}
+.chip{display:inline-block;padding:3px 9px;border-radius:999px;font-size:13px;font-weight:700;white-space:nowrap}
+.chip.green{background:#dcfce7;color:#166534}.chip.amber{background:#fef3c7;color:#92400e}.chip.red{background:#fee2e2;color:#991b1b}
+table.cur td{vertical-align:top;padding:8px 6px;border-top:1px solid rgba(127,127,127,.2)}
+table.cur tr.lvl-red td:first-child{box-shadow:inset 4px 0 #d64545}table.cur tr.lvl-amber td:first-child{box-shadow:inset 4px 0 #e0a000}table.cur tr.lvl-green td:first-child{box-shadow:inset 4px 0 #1f9d55}
+table.cur td:first-child{padding-left:12px}
+.scroll{overflow-x:auto}
+table.log input[type=number]{width:70px}table.log input[type=date]{width:150px}
+@media (max-width:600px){table.cur thead{display:none}table.cur tr{display:block;padding:6px 0}table.cur td{display:block;border:0;padding:2px 12px}}

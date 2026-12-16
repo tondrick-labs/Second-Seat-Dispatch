@@ -1,4 +1,5 @@
 // Server-only: pulls live data from aviationweather.gov and Open-Meteo, then runs the flight math.
+import { currencyForFlight } from "./currency";
 import type { Aircraft, Flight, Pilot } from "./types";
 import * as C from "./calc";
 
@@ -207,6 +208,7 @@ export async function buildBriefing(pilot: Pilot, ac: Aircraft, f: Flight) {
     if (best && best.gustCross > pilot.mins.maxXwind) xwindFlags.push(`${k}: best runway ${best.end} has ${best.gustCross} kt crosswind (with gusts), over your ${pilot.mins.maxXwind} kt limit.`);
     if (best && best.head < -10) xwindFlags.push(`${k}: best runway ${best.end} has a ${-best.head} kt tailwind.`);
   }
+  const cur = currencyForFlight(pilot, etd.toISOString(), f, ac);
   const equipment: string[] = [];
   if (f.altitude > 12500 && !ac.oxygen) equipment.push(`Planned ${f.altitude} ft needs oxygen planning (91.211) and the aircraft has none listed.`);
   if (f.altitude > ac.serviceCeiling) equipment.push(`Planned altitude is above the ${ac.serviceCeiling} ft service ceiling.`);
@@ -218,7 +220,7 @@ export async function buildBriefing(pilot: Pilot, ac: Aircraft, f: Flight) {
     flight: { dep, dest, alternates: alts, route: f.route, altitude: f.altitude, rules: f.rules, night: f.night, etdUtc: etd.toISOString(), etaUtc: eta.toISOString() },
     aircraft: { tail: ac.tail, type: ac.type, equipment: ac.equipment, fiki: ac.fiki, oxygen: ac.oxygen, squawks: ac.squawks },
     airports: wx, leg, alternateLegs: altLegs, alternateRule: altn, fuel, weightBalance: wb, duty,
-    currency: C.currencyCheck(pilot, etd, f.rules), personalMinimums: pilotMins, crosswind: xwindFlags, equipment,
+    currency: cur.blocks, currencyWatch: cur.watch, currencyItems: cur.items, personalMinimums: pilotMins, crosswind: xwindFlags, equipment,
     winds, hazards: { sigmets: sig, gairmets: gair, cwas: cwa, tfrs }, categories: cats, route: C.thin(pts, 80), terrain: terrainProfile, pireps: { [dep]: pirepDep, [dest]: pirepDest },
     sources: { ok: [...new Set(log.ok)], failed: [...new Set(log.failed)] },
   };

@@ -5,6 +5,7 @@ import { blankFlight, defaultPilot, newId, sampleAircraft, store } from "../lib/
 import { Glance } from "./components/Glance";
 import RouteMap, { CAT_COLOR } from "./components/RouteMap";
 import Profile from "./components/Profile";
+import { currencyItems, daysBetween, type CurItem } from "../lib/currency";
 
 type View = "flights" | "flight" | "pilot" | "aircraft" | "settings";
 const callClass = (c?: string) => (c === "GO" ? "GO" : c === "NO-GO" ? "NOGO" : c ? "CONDITIONS" : "");
@@ -62,7 +63,7 @@ export default function App() {
           <FlightList flights={flights} fleet={fleet} onOpen={open} onNew={newFlight} onSample={trySample} onDelete={(id) => setFlights((a) => a.filter((x) => x.id !== id))} pilotSet={!!pilot.name} />
         ) : view === "flight" && current ? (
           <FlightView key={current.id} flight={current} pilot={pilot} fleet={fleet} onChange={saveFlight} />
-        ) : view === "pilot" ? <PilotForm pilot={pilot} onChange={setPilot} /> : view === "aircraft" ? <Fleet fleet={fleet} onChange={setFleet} /> : view === "settings" ? <Settings /> : <p>Flight not found.</p>}
+        ) : view === "pilot" ? <PilotForm pilot={pilot} fleet={fleet} onChange={setPilot} /> : view === "aircraft" ? <Fleet fleet={fleet} onChange={setFleet} /> : view === "settings" ? <Settings /> : <p>Flight not found.</p>}
       </main>
       <footer>Advisory only. Not an FAA-approved weather source or a Part 121 dispatch release. The pilot in command is responsible for the flight (14 CFR 91.3, 91.103). Always get an official briefing. Weather from aviationweather.gov; winds aloft from the GFS model via Open-Meteo. Your data stays in this browser.</footer>
     </>
@@ -334,7 +335,7 @@ function Following({ f, busy, onDepart, onCheckin, onRefresh, onDivert, onLanded
   );
 }
 
-function PilotForm({ pilot, onChange }: { pilot: Pilot; onChange: (p: Pilot) => void }) {
+function PilotForm({ pilot, fleet, onChange }: { pilot: Pilot; fleet: Aircraft[]; onChange: (p: Pilot) => void }) {
   const set = (p: Partial<Pilot>) => onChange({ ...pilot, ...p });
   const m = (p: Partial<Pilot["mins"]>) => onChange({ ...pilot, mins: { ...pilot.mins, ...p } });
   return (
@@ -344,12 +345,10 @@ function PilotForm({ pilot, onChange }: { pilot: Pilot; onChange: (p: Pilot) => 
         <Txt label="Name" value={pilot.name} onChange={(v) => set({ name: v })} />
         <Txt label="Home airport (ICAO)" value={pilot.homeAirport} upper onChange={(v) => set({ homeAirport: v })} />
         <Txt label="Certificate and ratings" value={pilot.certificate} onChange={(v) => set({ certificate: v })} />
-        <Txt label="Last flight review" type="date" value={pilot.flightReview} onChange={(v) => set({ flightReview: v })} />
-        <Txt label="Medical expires" type="date" value={pilot.medicalExpires} onChange={(v) => set({ medicalExpires: v })} />
-        <Txt label="IFR current until" type="date" value={pilot.ifrCurrentUntil} onChange={(v) => set({ ifrCurrentUntil: v })} />
         <Num label="Duty-day limit (hr)" value={pilot.dutyLimitHr} onChange={(v) => set({ dutyLimitHr: v })} />
         <Num label="Minimum rest (hr)" value={pilot.minRestHr} onChange={(v) => set({ minRestHr: v })} />
       </div>
+      <Currency pilot={pilot} fleet={fleet} onChange={onChange} />
       <h3>Personal minimums</h3>
       <div className="panel grid">
         <Num label="Day VFR ceiling (ft)" value={pilot.mins.dayVfrCeil} onChange={(v) => m({ dayVfrCeil: v })} />
@@ -363,6 +362,75 @@ function PilotForm({ pilot, onChange }: { pilot: Pilot; onChange: (p: Pilot) => 
         <Chk label="I fly night IMC" value={pilot.mins.nightImc} onChange={(v) => m({ nightImc: v })} />
         <Chk label="I fly in known icing" value={pilot.mins.icing} onChange={(v) => m({ icing: v })} />
         <Chk label="I fly over mountains" value={pilot.mins.mountains} onChange={(v) => m({ mountains: v })} />
+      </div>
+    </>
+  );
+}
+
+const CUR_LABEL: Record<CurItem["status"], string> = { current: "Current", soon: "Expiring soon", grace: "Lapsed (grace period)", lapsed: "Not current", missing: "No date", na: "n/a" };
+const CUR_LEVEL: Record<CurItem["status"], string> = { current: "green", soon: "amber", grace: "red", lapsed: "red", missing: "amber", na: "green" };
+const NEEDED: Record<CurItem["needed"], string> = { always: "Every flight as PIC", passengers: "Carrying passengers", "night passengers": "Passengers at night", IFR: "Flying IFR", aircraft: "This aircraft" };
+
+function Currency({ pilot, fleet, onChange }: { pilot: Pilot; fleet: Aircraft[]; onChange: (p: Pilot) => void }) {
+  const set = (p: Partial<Pilot>) => onChange({ ...pilot, ...p });
+  const med = pilot.medical ?? { kind: "", examDate: "" };
+  const setMed = (p: Partial<NonNullable<Pilot["medical"]>>) => set({ medical: { ...med, ...p } });
+  const en = pilot.endorsements ?? {};
+  const log = pilot.currencyLog ?? [];
+  const setLog = (l: typeof log) => set({ currencyLog: l });
+  const upd = (id: string, p: Partial<(typeof log)[number]>) => setLog(log.map((e) => (e.id === id ? { ...e, ...p } : e)));
+  const today = new Date().toISOString().slice(0, 10);
+  const items = currencyItems(pilot, today, null);
+  for (const a of fleet) for (const i of currencyItems(pilot, today, a).filter((x) => x.needed === "aircraft")) items.push({ ...i, label: `${i.label} (${a.tail})` });
+  const n = (v: string) => Math.max(0, Math.round(Number(v) || 0));
+  return (
+    <>
+      <h3>Currency: where you stand today</h3>
+      <div className="panel">
+        <table className="cur"><thead><tr><th>Requirement</th><th>Needed for</th><th>Good through</th><th>Status</th></tr></thead><tbody>
+          {items.map((i) => (
+            <tr key={i.label} className={`lvl-${CUR_LEVEL[i.status]}`}>
+              <td><b>{i.label}</b> <span className="mute">{i.rule}</span><div className="mute small">{i.detail}</div></td>
+              <td>{NEEDED[i.needed]}</td>
+              <td>{i.until ? <>{i.until}<div className="mute small">{i.until >= today ? `${daysBetween(today, i.until)} days left` : `${daysBetween(i.until, today)} days ago`}</div></> : i.needed === "aircraft" ? "No expiry" : "—"}</td>
+              <td><span className={`chip ${CUR_LEVEL[i.status]}`}>{CUR_LABEL[i.status]}</span></td>
+            </tr>))}
+        </tbody></table>
+        <p className="mute small">Calculated from what you enter here, using 14 CFR 61.23, 61.31, 61.56 and 61.57. Your logbook is the legal record. Every release checks these against the flight: passengers, night and IFR.</p>
+      </div>
+      <h3>Flight review, medical and endorsements</h3>
+      <div className="panel grid">
+        <Txt label="Last flight review, checkride or WINGS phase" type="date" value={pilot.flightReview} onChange={(v) => set({ flightReview: v })} />
+        <Txt label="Date of birth (sets medical duration; stays in this browser)" type="date" value={pilot.birthDate ?? ""} onChange={(v) => set({ birthDate: v })} />
+        <label>Privileges you use<select value={pilot.privileges ?? "private"} onChange={(e) => set({ privileges: e.target.value as Pilot["privileges"] })}><option value="private">Private (or student, recreational, sport)</option><option value="commercial">Commercial</option><option value="atp">ATP (airline captain)</option></select></label>
+        <label>Medical<select value={med.kind} onChange={(e) => setMed({ kind: e.target.value as any })}><option value="">Not entered</option><option value="first">First class</option><option value="second">Second class</option><option value="third">Third class</option><option value="basicmed">BasicMed</option></select></label>
+        {med.kind && <Txt label={med.kind === "basicmed" ? "BasicMed physician exam (CMEC) date" : "Medical exam date"} type="date" value={med.examDate} onChange={(v) => setMed({ examDate: v })} />}
+        {med.kind === "basicmed" && <Txt label="BasicMed online course date" type="date" value={med.courseDate ?? ""} onChange={(v) => setMed({ courseDate: v })} />}
+        {!med.kind && <Txt label="Or: medical expires" type="date" value={pilot.medicalExpires} onChange={(v) => set({ medicalExpires: v })} />}
+        {!log.length && <Txt label="Or: IFR current until" type="date" value={pilot.ifrCurrentUntil} onChange={(v) => set({ ifrCurrentUntil: v })} />}
+        <Chk label="High-performance endorsement" value={!!en.highPerformance} onChange={(v) => set({ endorsements: { ...en, highPerformance: v } })} />
+        <Chk label="Complex endorsement" value={!!en.complex} onChange={(v) => set({ endorsements: { ...en, complex: v } })} />
+        <Chk label="Tailwheel endorsement" value={!!en.tailwheel} onChange={(v) => set({ endorsements: { ...en, tailwheel: v } })} />
+        <Chk label="High-altitude endorsement" value={!!en.highAltitude} onChange={(v) => set({ endorsements: { ...en, highAltitude: v } })} />
+      </div>
+      <h3>Recent flying (landings, approaches, IPC)</h3>
+      <div className="panel">
+        <p className="mute small">Add one row per flight or per day, in the same category and class (airplane single-engine land). Only the last 12 months matter. Night landings must be to a full stop and count as day landings too.</p>
+        <div className="scroll"><table className="log"><thead><tr><th>Date</th><th>Day landings</th><th>Night landings (full stop)</th><th>All full stop</th><th>Approaches</th><th>Holding</th><th>Intercept / track</th><th>IPC</th><th></th></tr></thead><tbody>
+          {[...log].sort((a, b) => b.date.localeCompare(a.date)).map((e) => (
+            <tr key={e.id}>
+              <td><input type="date" value={e.date} onChange={(x) => upd(e.id, { date: x.target.value })} /></td>
+              <td><input type="number" min={0} value={e.dayLandings} onChange={(x) => upd(e.id, { dayLandings: n(x.target.value) })} /></td>
+              <td><input type="number" min={0} value={e.nightLandings} onChange={(x) => upd(e.id, { nightLandings: n(x.target.value) })} /></td>
+              <td><input type="checkbox" checked={e.fullStop} onChange={(x) => upd(e.id, { fullStop: x.target.checked })} /></td>
+              <td><input type="number" min={0} value={e.approaches} onChange={(x) => upd(e.id, { approaches: n(x.target.value) })} /></td>
+              <td><input type="checkbox" checked={e.holding} onChange={(x) => upd(e.id, { holding: x.target.checked })} /></td>
+              <td><input type="checkbox" checked={e.tracking} onChange={(x) => upd(e.id, { tracking: x.target.checked })} /></td>
+              <td><input type="checkbox" checked={e.ipc} onChange={(x) => upd(e.id, { ipc: x.target.checked })} /></td>
+              <td><button className="ghost" onClick={() => setLog(log.filter((y) => y.id !== e.id))}>Remove</button></td>
+            </tr>))}
+        </tbody></table></div>
+        <div className="row" style={{ marginTop: 10 }}><button onClick={() => setLog([...log, { id: newId(), date: today, dayLandings: 0, nightLandings: 0, fullStop: true, approaches: 0, holding: false, tracking: false, ipc: false }])}>Add flight</button></div>
       </div>
     </>
   );
@@ -396,6 +464,10 @@ function Fleet({ fleet, onChange }: { fleet: Aircraft[]; onChange: (a: Aircraft[
             <Num label="Max demo crosswind (kt)" value={a.maxDemoXwind} onChange={(v) => upd(a.id, { maxDemoXwind: v })} />
             <Chk label="Approved for known icing (FIKI)" value={a.fiki} onChange={(v) => upd(a.id, { fiki: v })} />
             <Chk label="Oxygen on board" value={a.oxygen} onChange={(v) => upd(a.id, { oxygen: v })} />
+            <Chk label="High performance (over 200 hp)" value={!!a.highPerformance} onChange={(v) => upd(a.id, { highPerformance: v })} />
+            <Chk label="Complex (retractable gear, flaps, controllable prop)" value={!!a.complex} onChange={(v) => upd(a.id, { complex: v })} />
+            <Chk label="Tailwheel" value={!!a.tailwheel} onChange={(v) => upd(a.id, { tailwheel: v })} />
+            <Chk label="Pressurized" value={!!a.pressurized} onChange={(v) => upd(a.id, { pressurized: v })} />
           </div>
           <h3>Open squawks and inop items</h3>
           <textarea value={a.squawks} onChange={(e) => upd(a.id, { squawks: e.target.value })} placeholder="One per line, e.g. Autopilot inop, placarded (91.213(d))" />
