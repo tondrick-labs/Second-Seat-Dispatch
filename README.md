@@ -17,6 +17,8 @@ An airline-style dispatcher for general aviation pilots. Each pilot enters their
 | Crew legality | Duty hours at ETA against the pilot's own limit; flight review, medical and IFR currency dates |
 | Maintenance | Open squawks and inop items are judged against 91.213(d) and the planned conditions |
 | NOTAMs | Pilot pastes the ForeFlight/FAA briefing; the dispatcher pulls out what matters (no free live NOTAM API exists) |
+| At a glance | The dispatcher's 3-6 key notes in red / amber / green, plus color-coded tiles for departure, destination, crosswind, fuel, hazards, alternate, weight, pilot, and anything not checked |
+| Flight picture | Route map (OpenStreetMap) with airports colored by flight category and SIGMET / G-AIRMET / CWA areas; side profile with terrain, climb-cruise-descent, freezing level and advisory altitude bands |
 | Release | Airline-style release block, PIC sign button (locks it), print, and "void if" conditions |
 | Flight following | After "Departed", weather is re-checked every 15 minutes while the page is open; check-ins and a timeline |
 | Delay / divert | Nearby airports with current METARs and one recommendation with fuel math |

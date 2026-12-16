@@ -94,6 +94,16 @@ async function windsAloft(points: C.LatLon[], when: Date, altitude: number, log:
   return { level, avg: C.averageWind(atLevel.map((l: any) => ({ dir: l.dir, spd: l.spd }))), samples };
 }
 
+async function terrain(pts: C.LatLon[], log: SourceLog) {
+  const p = C.thin(pts, 60);
+  const url = `https://api.open-meteo.com/v1/elevation?latitude=${p.map((x) => x.lat.toFixed(4)).join(",")}&longitude=${p.map((x) => x.lon.toFixed(4)).join(",")}`;
+  const body = await get(url, "json", log, "Terrain elevation (Open-Meteo)");
+  const elev: number[] = body?.elevation ?? [];
+  return elev.length === p.length ? p.map((x, i) => ({ ...x, elevFt: ft(elev[i]) })) : [];
+}
+
+const coordsOf = (x: any): C.LatLon[] => (x.coords ?? []).map((c: any) => ({ lat: Number(c.lat), lon: Number(c.lon) }));
+
 function hazardsOnRoute<T>(list: any[] | null, pts: C.LatLon[], when: Date, label: (x: any) => T): T[] {
   const t = when.getTime() / 1000;
   return (list ?? []).filter((x) => {
@@ -141,11 +151,15 @@ export async function buildBriefing(pilot: Pilot, ac: Aircraft, f: Flight) {
     get(`${AWC}gairmet?format=json`, "json", log, "G-AIRMETs"),
     get(`${AWC}cwa?format=json`, "json", log, "Center Weather Advisories"),
   ]);
-  const sig = hazardsOnRoute(sigmets, pts, etd, (s) => ({ id: `${s.airSigmetType} ${s.seriesId ?? ""}`.trim(), hazard: s.hazard, raw: s.rawAirSigmet, validTo: s.validTimeTo ? new Date(s.validTimeTo * 1000).toISOString() : null }));
+  const sig = hazardsOnRoute(sigmets, pts, etd, (s) => ({ id: `${s.airSigmetType} ${s.seriesId ?? ""}`.trim(), hazard: s.hazard, raw: s.rawAirSigmet, validTo: s.validTimeTo ? new Date(s.validTimeTo * 1000).toISOString() : null,
+    base: C.altFt(s.altitudeLow1 ?? s.altitudeLow2) ?? 0, top: C.altFt(s.altitudeHi2 ?? s.altitudeHi1), coords: coordsOf(s) }));
   const gSeen = new Set<string>();
-  const gair = hazardsOnRoute(gairmets, pts, etd, (g) => ({ product: g.product, hazard: g.hazard, dueTo: g.due_to, top: g.top, base: g.base, fzlbase: g.fzlbase, fzltop: g.fzltop, validTime: g.validTime, forecastHour: g.forecastHour }))
+  const gair = hazardsOnRoute(gairmets, pts, etd, (g) => ({ product: g.product, hazard: g.hazard, dueTo: g.due_to, top: C.altFt(g.top), base: C.altFt(g.base), fzlbase: g.fzlbase, fzltop: g.fzltop, validTime: g.validTime, forecastHour: g.forecastHour, coords: coordsOf(g) }))
     .filter((g: any) => { const k = `${g.product}|${g.hazard}|${g.dueTo}`; if (gSeen.has(k)) return false; gSeen.add(k); return true; });
-  const cwa = hazardsOnRoute(cwas, pts, etd, (c) => ({ id: `${c.cwsu ?? ""} ${c.seriesId ?? c.name ?? ""}`.trim(), hazard: c.hazard, raw: c.cwaText ?? c.rawCWA ?? c.text }));
+  const cwa = hazardsOnRoute(cwas, pts, etd, (c) => ({ id: `${c.cwsu ?? ""} ${c.seriesId ?? c.name ?? ""}`.trim(), hazard: c.hazard, raw: c.cwaText ?? c.rawCWA ?? c.text, base: C.altFt(c.base), top: C.altFt(c.top), coords: coordsOf(c) }));
+  const terrainProfile = await terrain(pts, log);
+  const cats: Record<string, { now: C.FltCat | null; atTime: C.FltCat | null }> = {};
+  for (const [k, a] of Object.entries(wx)) cats[k] = { now: a.now ? C.flightCategory(a.now.ceiling, a.now.vis) : null, atTime: a.atTime ? C.flightCategory(a.atTime.ceiling, a.atTime.vis) : null };
 
   const pilotMins = {
     [dep]: C.minimumsCheck(wx[dep].atTime ?? wx[dep].now, pilot, f.rules, f.night),
@@ -169,7 +183,7 @@ export async function buildBriefing(pilot: Pilot, ac: Aircraft, f: Flight) {
     aircraft: { tail: ac.tail, type: ac.type, equipment: ac.equipment, fiki: ac.fiki, oxygen: ac.oxygen, squawks: ac.squawks },
     airports: wx, leg, alternateLegs: altLegs, alternateRule: altn, fuel, weightBalance: wb, duty,
     currency: C.currencyCheck(pilot, etd, f.rules), personalMinimums: pilotMins, crosswind: xwindFlags, equipment,
-    winds, hazards: { sigmets: sig, gairmets: gair, cwas: cwa }, pireps: { [dep]: pirepDep, [dest]: pirepDest },
+    winds, hazards: { sigmets: sig, gairmets: gair, cwas: cwa }, categories: cats, route: C.thin(pts, 80), terrain: terrainProfile, pireps: { [dep]: pirepDep, [dest]: pirepDest },
     sources: { ok: [...new Set(log.ok)], failed: [...new Set(log.failed)] },
   };
 }

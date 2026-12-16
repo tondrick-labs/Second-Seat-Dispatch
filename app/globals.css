@@ -43,3 +43,22 @@ footer{max-width:1240px;margin:20px auto;padding:0 16px 30px;color:var(--mute);f
 .flight{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap}
 .flight strong{font-size:20px;font-stretch:110%}
 @media print{header,nav,.tabs,button,footer .np{display:none!important}body{background:#fff;color:#000}.panel{border:0}}
+.glance{margin-bottom:14px}
+.highlights{list-style:none;margin:0 0 12px;padding:0;display:grid;gap:6px}
+.highlights li{display:flex;gap:10px;align-items:center;font-size:18px;font-weight:600;padding:10px 14px;border-radius:8px;background:var(--panel);border:1px solid var(--line);border-left:6px solid var(--mute)}
+.highlights li.red{border-left-color:var(--nogo)}.highlights li.amber{border-left-color:var(--cond)}.highlights li.green{border-left-color:var(--go)}
+.highlights .dot{width:12px;height:12px;border-radius:50%;flex:none;background:var(--mute)}
+.highlights .red .dot{background:var(--nogo)}.highlights .amber .dot{background:var(--cond)}.highlights .green .dot{background:var(--go)}
+.tiles{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr))}
+@media(max-width:600px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.tile .tv{font-size:18px}.tile .ts{font-size:13px}}
+.tile{background:var(--panel);border:1px solid var(--line);border-top:6px solid var(--mute);border-radius:8px;padding:10px 12px}
+.tile.red{border-top-color:var(--nogo)}.tile.amber{border-top-color:var(--cond)}.tile.green{border-top-color:var(--go)}
+.tile .tl{font-size:13px;color:var(--mute)}.tile .tv{font-size:22px;font-weight:800;font-stretch:108%;line-height:1.2}.tile .ts{font-size:14px;color:var(--mute)}
+.tile.red .tv{color:var(--nogo)}
+.picture{display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:900px){.picture{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}}
+.map{height:340px;border-radius:10px;border:1px solid var(--line);overflow:hidden;background:#dfe6ec}
+.profile{margin:0;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px}
+.legend{display:flex;flex-wrap:wrap;gap:12px;font-size:13px;color:var(--mute);margin-top:6px}
+.legend span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;background:var(--c)}
+.apt-label{font-weight:700;font-size:12px}

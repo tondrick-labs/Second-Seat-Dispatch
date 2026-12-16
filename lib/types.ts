@@ -59,6 +59,7 @@ export interface Flight {
   briefingText: string; // pasted ForeFlight/FAA briefing incl NOTAMs
   status: "planned" | "released" | "airborne" | "landed";
   release?: Release;
+  briefing?: unknown; // last briefing JSON, kept so the picture survives a reload
   signedBy?: string;
   signedAt?: string;
   atdUtc?: string;
@@ -70,6 +71,7 @@ export interface LogEntry { at: string; kind: "note" | "checkin" | "update" | "s
 export interface Release {
   call: "GO" | "GO WITH CONDITIONS" | "NO-GO";
   topReason: string;
+  highlights?: { level: "red" | "amber" | "green"; text: string }[];
   risk: "LOW" | "MEDIUM" | "HIGH";
   threats: { threat: string; mitigation: string }[];
   altitudeAdvice: string;

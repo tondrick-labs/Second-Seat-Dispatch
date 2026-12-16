@@ -16,14 +16,16 @@ Rules:
 - Squawks: judge each against 91.213(d) and the planned conditions (IFR, night, icing).
 - NOTAMs: pull the ones that matter from briefingText (runway/approach/lighting closures, TFRs, GPS tests, fuel). If briefingText is empty, list "NOTAMs and TFRs not checked" in voidIf-style notes.
 - voidIf: concrete conditions that cancel this release (a TAF dropping below a value, a departure slipping past a Z time, a SIGMET extended).
+- highlights: the 3 to 6 notes a pilot must see if they read nothing else, most important first. Each at most 12 words, plain words, a number where it helps (e.g. "KDEN gusts 40 kt, crosswind 14 kt on 35L"). red = a limit broken or a no-go factor, amber = needs a plan or a watch, green = a reassuring check that passed.
 - Be direct and specific. Times in Z. Short sentences.`;
 
 const releaseSchema = {
   type: "object", additionalProperties: false,
-  required: ["call", "topReason", "risk", "threats", "altitudeAdvice", "alternates", "weatherSummary", "notams", "maintenance", "voidIf", "dispatcherConcurs", "notes"],
+  required: ["call", "topReason", "highlights", "risk", "threats", "altitudeAdvice", "alternates", "weatherSummary", "notams", "maintenance", "voidIf", "dispatcherConcurs", "notes"],
   properties: {
     call: { type: "string", enum: ["GO", "GO WITH CONDITIONS", "NO-GO"] },
     topReason: { type: "string" },
+    highlights: { type: "array", items: { type: "object", additionalProperties: false, required: ["level", "text"], properties: { level: { type: "string", enum: ["red", "amber", "green"] }, text: { type: "string" } } } },
     risk: { type: "string", enum: ["LOW", "MEDIUM", "HIGH"] },
     threats: { type: "array", items: { type: "object", additionalProperties: false, required: ["threat", "mitigation"], properties: { threat: { type: "string" }, mitigation: { type: "string" } } } },
     altitudeAdvice: { type: "string" },

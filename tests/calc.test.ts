@@ -95,3 +95,14 @@ describe("route vs advisory area", () => {
     expect(C.routeCrosses([{ lat: 0.5, lon: 2 }], sq, 25)).toBe(false);  // 60 NM away
   });
 });
+
+describe("picture helpers", () => {
+  it("flight category", () => {
+    expect(C.flightCategory(null, 10)).toBe("VFR");
+    expect(C.flightCategory(2500, 10)).toBe("MVFR");
+    expect(C.flightCategory(800, 10)).toBe("IFR");
+    expect(C.flightCategory(3000, 0.5)).toBe("LIFR");
+  });
+  it("altitude parsing", () => { expect(C.altFt("FL180")).toBe(18000); expect(C.altFt(180)).toBe(18000); expect(C.altFt("SFC")).toBe(0); expect(C.altFt(12000)).toBe(12000); expect(C.altFt(null)).toBeNull(); });
+  it("thin keeps ends", () => { const t = C.thin([...Array(100).keys()], 5); expect(t[0]).toBe(0); expect(t[4]).toBe(99); expect(t.length).toBe(5); });
+});

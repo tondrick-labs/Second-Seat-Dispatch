@@ -2,6 +2,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Aircraft, Flight, Pilot, Release } from "../lib/types";
 import { blankFlight, defaultPilot, newId, sampleAircraft, store } from "../lib/store";
+import { Glance } from "./components/Glance";
+import RouteMap, { CAT_COLOR } from "./components/RouteMap";
+import Profile from "./components/Profile";
 
 type View = "flights" | "flight" | "pilot" | "aircraft" | "settings";
 const callClass = (c?: string) => (c === "GO" ? "GO" : c === "NO-GO" ? "NOGO" : c ? "CONDITIONS" : "");
@@ -102,7 +105,8 @@ function Chk({ label, value, onChange }: { label: string; value: boolean; onChan
 
 function FlightView({ flight, pilot, fleet, onChange }: { flight: Flight; pilot: Pilot; fleet: Aircraft[]; onChange: (f: Flight) => void }) {
   const [f, setF] = useState(flight);
-  const [briefing, setBriefing] = useState<any>(null);
+  const [fresh, setBriefing] = useState<any>(null);
+  const briefing = fresh ?? (f.briefing as any) ?? null;
   const [busy, setBusy] = useState("");
   const [err, setErr] = useState("");
   const [tab, setTab] = useState("release");
@@ -117,10 +121,10 @@ function FlightView({ flight, pilot, fleet, onChange }: { flight: Flight; pilot:
     try {
       const j = await api("/api/dispatch", { mode, pilot, aircraft: ac, flight: f, position });
       setBriefing(j.briefing);
-      if (mode === "release") { set({ release: j.release as Release, status: "released", signedAt: undefined, signedBy: undefined }); setTab("release"); }
+      if (mode === "release") { set({ release: j.release as Release, briefing: j.briefing, status: "released", signedAt: undefined, signedBy: undefined }); setTab("release"); }
       else {
         const u = j.update;
-        const n = addLog(f, "update", `${u.status}: ${u.summary}${u.changes?.length ? " | Changes: " + u.changes.join("; ") : ""} | ${u.recommendation}${u.decisionPoint ? " | Decision point: " + u.decisionPoint : ""}`);
+        const n = addLog({ ...f, briefing: j.briefing }, "update", `${u.status}: ${u.summary}${u.changes?.length ? " | Changes: " + u.changes.join("; ") : ""} | ${u.recommendation}${u.decisionPoint ? " | Decision point: " + u.decisionPoint : ""}`);
         setF(n); onChange(n); setTab("following");
       }
     } catch (e) { setErr((e as Error).message); } finally { setBusy(""); }
@@ -170,6 +174,14 @@ function FlightView({ flight, pilot, fleet, onChange }: { flight: Flight; pilot:
         </div>
       )}
 
+      {(tab === "release" || tab === "following") && briefing && <>
+        <Glance b={briefing} r={tab === "release" ? f.release : undefined} f={f} pilot={pilot} ac={ac} />
+        <div className="picture">
+          <div><RouteMap b={briefing} /><div className="legend">{Object.entries(CAT_COLOR).map(([k, c]) => <span key={k} style={{ ["--c" as any]: c }}>{k}</span>)}<span style={{ ["--c" as any]: "#d64545" }}>SIGMET area</span><span style={{ ["--c" as any]: "#e08a00" }}>Turbulence G-AIRMET</span><span style={{ ["--c" as any]: "#06b6d4" }}>Icing G-AIRMET</span><span style={{ ["--c" as any]: "#2b6cdf" }}>IFR / mtn obscuration</span></div></div>
+          <Profile b={briefing} climbFpm={ac?.climbFpm ?? 500} />
+        </div>
+        <p className="mute">Weather as of {z(briefing.generatedAt)} ({local(briefing.generatedAt)}).</p>
+      </>}
       {tab === "release" && (f.release ? <ReleaseView f={f} ac={ac} b={briefing} pilot={pilot} onSign={(name) => set(addLog({ ...f, signedBy: name, signedAt: new Date().toISOString() }, "system", `Release signed by PIC ${name}.`))} onRerun={() => run("release")} busy={!!busy} /> : (
         <div className="panel">No release yet. Fill in the plan, then press <b>Run dispatch</b>.<div className="row" style={{ marginTop: 10 }}><button onClick={() => setTab("plan")}>Go to plan</button></div></div>
       ))}

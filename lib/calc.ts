@@ -250,3 +250,29 @@ export function averageWind(ws: { dir: number; spd: number }[]): { dir: number; 
   u /= ws.length; v /= ws.length;
   return { dir: Math.round(norm360(deg(Math.atan2(u, v)))), spd: Math.round(Math.hypot(u, v)) };
 }
+
+export type FltCat = "VFR" | "MVFR" | "IFR" | "LIFR";
+/** FAA flight category from ceiling (ft AGL) and visibility (SM). */
+export function flightCategory(ceiling: number | null, vis: number): FltCat {
+  const c = ceiling ?? 99999;
+  if (c < 500 || vis < 1) return "LIFR";
+  if (c < 1000 || vis < 3) return "IFR";
+  if (c <= 3000 || vis <= 5) return "MVFR";
+  return "VFR";
+}
+
+/** Altitude in feet from AWC fields that may be feet, hundreds of feet, "FL180" or "SFC". */
+export function altFt(v: unknown): number | null {
+  if (v == null || v === "") return null;
+  const s = String(v).toUpperCase().trim();
+  if (s === "SFC") return 0;
+  const n = Number(s.replace(/^FL/, ""));
+  if (!Number.isFinite(n)) return null;
+  return s.startsWith("FL") || n < 1000 ? n * 100 : n;
+}
+
+/** Keep at most n evenly spaced items. */
+export function thin<T>(arr: T[], n: number): T[] {
+  if (arr.length <= n) return arr;
+  return Array.from({ length: n }, (_, i) => arr[Math.round((i * (arr.length - 1)) / (n - 1))]);
+}

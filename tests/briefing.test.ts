@@ -4,10 +4,12 @@ import { buildBriefing, clearCache } from "../lib/weather";
 import { defaultPilot, sampleAircraft } from "../lib/store";
 import type { Flight } from "../lib/types";
 import fx from "./fixtures/awc-2026-12-16.json";
+import { tilesFor } from "../app/components/Glance";
 
 function mockFetch(url: string) {
   const u = new URL(url);
   const body = (b: unknown, text = false) => new Response(text ? (b as string) : JSON.stringify(b), { status: 200 });
+  if (u.host === "api.open-meteo.com" && u.pathname.includes("elevation")) return body({ elevation: (u.searchParams.get("latitude") ?? "").split(",").map((_, i) => 1650 + (i % 7) * 40) });
   if (u.host === "api.open-meteo.com") return body(fx.openmeteo);
   const p = u.pathname.split("/").pop()!;
   const ids = (u.searchParams.get("ids") ?? "").split(",");
@@ -43,6 +45,19 @@ describe("buildBriefing", () => {
     expect(b.alternateLegs[0].icao).toBe("KPUB");
     expect(b.crosswind.length).toBeGreaterThanOrEqual(0);
     expect(b.personalMinimums.KDEN.join(" ")).toMatch(/Gusts/);
+    // picture data
+    expect(b.categories.KDEN.now).toBe("VFR");
+    expect(b.route.length).toBeGreaterThan(2);
+    expect(b.terrain.length).toBe(b.route.length > 60 ? 60 : Math.min(b.route.length, 60));
+    expect(b.terrain[0].elevFt).toBeGreaterThan(5000);
+    expect(b.hazards.sigmets[0].top).toBe(18000);
+    // at-a-glance tiles
+    const tiles = tilesFor(b, flight, { ...defaultPilot, name: "Test" }, sampleAircraft);
+    const byLabel = Object.fromEntries(tiles.map((t) => [t.label, t]));
+    expect(byLabel["Hazards on route"].level).toBe("red");
+    expect(byLabel["Departure KDEN"].level).toBe("red"); // gusts over the 25 kt personal limit
+    expect(byLabel["Fuel"].level).not.toBe("red");
+    expect(byLabel["Not checked"].sub).toMatch(/NOTAMs/);
   });
 
   it("reports a failed source instead of inventing data", async () => {
